@@ -8,21 +8,18 @@
 //     looping, fading in to ~0.7.
 //  2. If the file is missing / fails / stalls, falls back to a soft
 //     synthesized Hijaz melody (see synth.js) on the Web Audio API.
-//  3. Intro mode (`start(src, { intro: true })`): the song's own instrumental
-//     opening plays from the top during the intro animation, its speed adjusted
-//     (pitch kept) so that its first sung line (VOCAL_AT) lands exactly when the
-//     intro asks for it (`music.alignIntro(t)` – the curtain fully open). At
-//     `music.cue()` it returns to normal speed. The intro's timeline follows
-//     `music.introClock()`.
+//  3. Intro mode (`start(src, { intro: true })`): the song plays from the top at
+//     normal speed during the intro; the intro is timed so its curtain is fully
+//     open right as the instrumental opening ends and the first sung line
+//     (VOCAL_AT) begins. If the intro can't reach that point in time,
+//     `music.alignIntro(t)` starts the song a little way in instead. The
+//     intro's timeline follows `music.introClock()`.
 // ------------------------------------------------------------------
 import { useSyncExternalStore } from 'react'
 import { createNikkahSynth } from './synth.js'
 
 // Song time (s) where the vocals begin in /music/nikkah.mp3 (instrumental before it).
 export const VOCAL_AT = 9.75
-// Limits for the intro speed adjustment; beyond them the song starts partway in instead.
-const MIN_RATE = 0.6
-const MAX_RATE = 1.25
 
 const FILE_VOLUME = 0.7
 const SYNTH_VOLUME = 0.55
@@ -82,13 +79,14 @@ class MusicEngine {
   }
 
   /**
-   * The intro wants the first sung line at intro time `vocalAt` (s): play the
-   * opening from the top at the speed that gets there exactly then.
+   * The intro wants the first sung line at intro time `vocalAt` (s). Normally
+   * vocalAt == VOCAL_AT and the song plays from the top; otherwise it starts
+   * VOCAL_AT - vocalAt seconds in.
    */
   alignIntro = (vocalAt) => {
     if (!this.introMode || this.cued) return
-    this.introRate = Math.min(MAX_RATE, Math.max(MIN_RATE, VOCAL_AT / vocalAt))
-    this.introOffset = Math.max(0, VOCAL_AT - this.introRate * vocalAt)
+    this.introRate = 1 // normal speed – no slow motion
+    this.introOffset = Math.max(0, VOCAL_AT - vocalAt)
     const a = this.audio
     // already audible (intro has only just started)? re-sync it
     if (a && !a.paused && !a.muted && this.state.source === 'file') {

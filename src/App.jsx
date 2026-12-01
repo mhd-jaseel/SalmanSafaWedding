@@ -72,9 +72,8 @@ export default function App() {
   useEffect(startPreload, [])
 
   // Called synchronously inside the tap on the gate -> audio is unlocked.
-  // The song starts the moment the doors have opened (with the intro, no pause): its
-  // instrumental opening plays from the top, speed-adjusted so the vocals start
-  // exactly as the intro's curtain is fully open (music.alignIntro()).
+  // The song starts the moment the doors have opened (with the intro, no pause), at
+  // normal speed; the intro's curtain is fully open as its vocals begin.
   const startMusic = useCallback(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const delay = (reduce ? GATE_OPEN_REDUCED_MS : GATE_OPEN_MS) + 50
