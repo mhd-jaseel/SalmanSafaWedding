@@ -72,11 +72,12 @@ export default function App() {
   useEffect(startPreload, [])
 
   // Called synchronously inside the tap on the gate -> audio is unlocked.
-  // The song becomes audible only once the gate's light has faded away.
+  // The song starts once the gate's light has faded away: its instrumental opening,
+  // slowed so its vocals begin exactly as the intro's curtain rises (music.cue()).
   const startMusic = useCallback(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const delay = (reduce ? GATE_OPEN_REDUCED_MS : GATE_OPEN_MS) + GATE_FADE_MS + 100
-    music.start(musicSrc(wedding.music), { delay })
+    music.start(musicSrc(wedding.music), { delay, intro: true })
     // door-opening sound, on the audio context the tap just unlocked
     playDoorOpen(music.ctx)
   }, [])
@@ -88,7 +89,10 @@ export default function App() {
     setTimeout(() => setGateMounted(false), GATE_FADE_MS + 50)
   }, [])
 
-  const handleIntroDone = useCallback(() => setStage('details'), [])
+  const handleIntroDone = useCallback(() => {
+    music.cue() // intro skipped before the curtain rose: start the song now
+    setStage('details')
+  }, [])
 
   // Lock page scroll while the intro curtain plays.
   useEffect(() => {

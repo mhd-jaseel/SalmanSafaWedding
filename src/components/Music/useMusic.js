@@ -8,9 +8,21 @@
 //     looping, fading in to ~0.7.
 //  2. If the file is missing / fails / stalls, falls back to a soft
 //     synthesized Hijaz melody (see synth.js) on the Web Audio API.
+//  3. Intro mode (`start(src, { intro: true })`): the song's own instrumental
+//     opening plays during the intro animation, gently slowed (pitch kept) so
+//     that its first sung line lands exactly when the curtain rises. At
+//     `music.cue()` it returns to normal speed and simply carries on – the
+//     vocals start right as the curtain opens.
 // ------------------------------------------------------------------
 import { useSyncExternalStore } from 'react'
 import { createNikkahSynth } from './synth.js'
+
+// Song time (s) where the vocals begin in /music/nikkah.mp3 (instrumental before it).
+export const VOCAL_AT = 9.75
+// Intro time (s) at which the curtain rises (see Intro.jsx).
+export const CURTAIN_AT = 12
+// Playback rate during the intro so VOCAL_AT of song time == CURTAIN_AT of intro time.
+const INTRO_RATE = VOCAL_AT / CURTAIN_AT
 
 const FILE_VOLUME = 0.7
 const SYNTH_VOLUME = 0.55
@@ -28,6 +40,10 @@ class MusicEngine {
   pauseTimer = 0
   pausedByVisibility = false
   userPaused = false
+  introMode = false // song plays slowed until cue()
+  cued = false
+  fileReady = false
+  cueShift = 0 // keeps introClock() continuous across the speed change at cue()
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -54,6 +70,24 @@ class MusicEngine {
     return 0
   }
 
+  /** Intro timeline position (s) driven by the song, or null if the song isn't playing. */
+  introClock = () => {
+    const a = this.audio
+    if (!a || a.paused || a.muted || !(a.currentTime > 0) || this.state.source !== 'file') return null
+    return this.cued ? a.currentTime + this.cueShift : a.currentTime / (a.playbackRate || 1)
+  }
+
+  setRate(audio, rate) {
+    try {
+      audio.preservesPitch = true
+      audio.mozPreservesPitch = true
+      audio.webkitPreservesPitch = true
+      audio.playbackRate = rate
+    } catch {
+      /* ignore */
+    }
+  }
+
   // ---------- public API ----------
   /**
    * Call synchronously from a tap/click handler. Safe to call repeatedly.
@@ -61,10 +95,11 @@ class MusicEngine {
    * mobile browsers require that) but only becomes audible, from the start,
    * after the delay, e.g. once the gate's light has faded.
    */
-  start = (src, { delay = 0 } = {}) => {
+  start = (src, { delay = 0, intro = false } = {}) => {
     if (this.state.started) return
     this.set({ started: true })
     this.userPaused = false
+    this.introMode = intro
     const startAt = performance.now() + delay
     const later = (fn) => {
       const wait = startAt - performance.now()
@@ -87,7 +122,7 @@ class MusicEngine {
 
     const audio = new Audio()
     this.audio = audio
-    audio.loop = false
+    audio.loop = true // when the song ends it starts again from the top
     audio.preload = 'auto'
     audio.volume = 0
     // muted until the delay is over (volume is read-only on iOS, `muted` is not)
@@ -117,6 +152,7 @@ class MusicEngine {
       if (settled) return
       settled = true
       clearTimeout(timeout)
+      this.fileReady = true
       this.set({ source: 'file' })
       later(() => {
         // begin from the top, now audible
@@ -125,6 +161,8 @@ class MusicEngine {
         } catch {
           /* ignore */
         }
+        // intro: the instrumental opening, slowed so the vocals meet the curtain
+        this.setRate(audio, this.introMode && !this.cued ? INTRO_RATE : 1)
         audio.muted = false
         if (this.userPaused || document.hidden) {
           audio.pause()
@@ -147,6 +185,28 @@ class MusicEngine {
     const p = audio.play()
     if (p && typeof p.then === 'function') p.then(ok, fail)
     else audio.addEventListener('playing', ok, { once: true })
+  }
+
+  /**
+   * Curtain rises: the song returns to normal speed and carries on into its
+   * vocals. Safe to call more than once and when not in intro mode.
+   */
+  cue = () => {
+    if (!this.introMode || this.cued) return
+    const audio = this.audio
+    if (audio) {
+      const t = audio.currentTime || 0
+      this.cueShift = t / (audio.playbackRate || 1) - t
+    }
+    this.cued = true
+    // song not audible yet (intro skipped very early)? start it now, at normal speed
+    if (this.pendingStart) {
+      const fn = this.pendingStart
+      this.pendingStart = null
+      clearTimeout(this.delayTimer)
+      return fn()
+    }
+    if (audio) this.setRate(audio, 1)
   }
 
   pause = () => {

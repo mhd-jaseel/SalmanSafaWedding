@@ -3,32 +3,30 @@ import { animate } from 'framer-motion'
 import defaultWedding from '../../data/wedding.js'
 import Bride from './Bride.jsx'
 import Groom from './Groom.jsx'
-import HugCouple from './HugCouple.jsx'
 import { ArchFrame, HeartIcon, InnerArch, Lantern, SharedDefs, Tassel } from './StageArt.jsx'
-import { music } from '../Music/useMusic.js'
+import { CURTAIN_AT, music } from '../Music/useMusic.js'
 import './Intro.css'
 
 /*
-  Cinematic intro (~14.5 s):
+  Cinematic intro (audio-synced, curtain rises at 12 s):
     0.0  stage fades in, Bismillah glows
-    0.7  bride walks in from the left, groom from the right
-    3.8  they meet at centre – shy blush + heart pop
-    4.9  hug – heart burst
-    6.6  hold hands, then walk together to the rope on the right
-   ~9.9  groom reaches up and tugs the rope twice
-  ~10.6  curtain rises → names + golden shower
-  ~13.6  overlay fades / zooms out → onComplete()
+    0.8  bride walks in from the left and groom from the right, together
+    5.2  they meet at centre – shy blush + heart pop
+    6.2  he offers his hand
+    6.8  she takes it – hearts float up
+    7.8  hand in hand they walk slowly to the rope on the right
+   11.0  groom reaches up and tugs the rope
+   12.0  curtain rises → names + golden shower
+   16.2  overlay fades / zooms out → onComplete()
 */
 
 // Pose of every character for each phase. Arm values map to CSS rules on
-// .intro-arm-{l,r}[data-a=…]  (see Intro.css).
+// .intro-arm-{l,r}[data-a=…]  (see Intro.css). `walk` is true (both) or 'g' / 'b'.
 const POSES = {
-  ready: { b: ['rest', 'rest'], g: ['rest', 'rest'] },
+  ready: { b: ['rest', 'rest'], g: ['rest', 'rest'], names: true },
   walk: { b: ['swing', 'swing'], g: ['swing', 'swing'], walk: true, names: true },
-  meet: { b: ['shy', 'shy'], g: ['rest', 'rest'], lean: 'tilt', blush: true, names: true },
-  open: { b: ['open', 'open'], g: ['open', 'open'], lean: 'tilt', blush: true },
-  // cheek-to-cheek cuddle: her inner arm over his shoulder, his inner arm behind her back
-  hug: { b: ['rest', 'hide'], g: ['hide', 'rest'], hugging: true, sway: true, blush: true },
+  meet: { b: ['shy', 'shy'], g: ['rest', 'rest'], blush: true, names: true },
+  offer: { b: ['shy', 'shy'], g: ['hold', 'rest'], blush: true },
   hold: { b: ['rest', 'hold'], g: ['hold', 'rest'], blush: true },
   together: { b: ['swing', 'hold'], g: ['hold', 'swing'], walk: true, blush: true },
   reach: { b: ['shy', 'shy'], g: ['rest', 'reach'], blush: true },
@@ -140,8 +138,6 @@ export default function Intro({ data, onComplete }) {
 
       const mc = -W * 0.08 // meeting point (a touch left of centre leaves room to walk to the rope)
       const off = W / 2 + C * 0.75 // fully off-stage
-      const meet = C * 0.42
-      const hug = C * 0.36 // step-in distance just before the embrace scene fades in
       const hold = C * 0.4 // hand-to-hand spacing for the "hold" arm pose
       const gx = ropeX - C * 0.315 // groom x that puts his raised right hand on the tassel
       const bx = gx - hold * 2
@@ -164,19 +160,16 @@ export default function Intro({ data, onComplete }) {
         return
       }
 
-      // Sync with audio: restart audio at 0 for the intro stage
-      if (music.audio && !music.audio.paused) {
-        try {
-          music.audio.currentTime = 0
-        } catch {}
-      }
-
+      // The timeline follows the song (slowed during the intro, see useMusic.js) so
+      // its first sung line lands exactly on the curtain rise. Until the song is
+      // audible (it starts a moment after the gate fades) the intro holds at 0;
+      // if it never starts (no file / synth fallback) a wall clock takes over.
       const startWall = performance.now()
+      const HOLD = 1.5
       const getAudioTime = () => {
-        if (music.audio && !music.audio.paused && music.audio.currentTime > 0) {
-          return music.audio.currentTime
-        }
-        return (performance.now() - startWall) / 1000
+        const t = music.introClock()
+        if (t != null) return t
+        return Math.max(0, (performance.now() - startWall) / 1000 - HOLD)
       }
 
       const waitAudio = (targetSec) =>
@@ -199,73 +192,64 @@ export default function Intro({ data, onComplete }) {
       await waitAudio(0.8)
       if (cancelled) return
 
-      // 1. Slow-motion walk in from both sides (0.8s to 4.2s)
+      // 1. Both walk in slowly at the same time – bride from the left, groom from the right (0.8s to 5.2s)
       stage('walk')
-      const walkDur = Math.max(1.5, 4.2 - getAudioTime())
+      const walkDur = Math.max(1.5, 5.2 - getAudioTime())
       const walkIn = { duration: walkDur, ease: [0.35, 0.15, 0.45, 1] }
-      go(bride, { x: [-off, mc - meet] }, walkIn)
-      go(groom, { x: [off, mc + meet] }, walkIn)
-      await waitAudio(4.2)
-      if (cancelled) return
-
-      // 2. Meet at center in slow motion – shy blush + heart pop (4.2s to 5.2s)
-      stage('meet')
+      go(bride, { x: [-off, mc - hold] }, walkIn)
+      go(groom, { x: [off, mc + hold] }, walkIn)
       await waitAudio(5.2)
       if (cancelled) return
 
-      // 3. Arms open wide and step into hug (5.2s to 5.6s)
-      stage('open')
-      const stepDur = Math.max(0.2, 5.6 - getAudioTime())
-      const stepIn = { duration: stepDur, ease: [0.4, 0, 0.3, 1] }
-      go(bride, { x: mc - hug }, stepIn)
-      go(groom, { x: mc + hug }, stepIn)
-      await waitAudio(5.6)
+      // 2. They look at each other – shy blush + heart pop (5.2s to 6.2s)
+      stage('meet')
+      await waitAudio(6.2)
       if (cancelled) return
 
-      // 4. Embrace: slow-motion sway + heart burst (5.6s to 8.8s)
-      stage('hug')
-      await waitAudio(8.8)
+      // 3. He offers his hand (6.2s to 6.8s)
+      stage('offer')
+      await waitAudio(6.8)
       if (cancelled) return
 
-      // 5. Let go → hold hands (8.8s to 9.8s)
-      setX(bride, mc - hold)
-      setX(groom, mc + hold)
+      // 4. She takes it – hand in hand, hearts float up (6.8s to 7.8s)
       stage('hold')
-      await waitAudio(9.8)
+      await waitAudio(7.8)
       if (cancelled) return
 
-      // 6. Walk together to the rope in slow motion (9.8s to 11.0s)
+      // 5. Walk together to the rope, slowly hand in hand (7.8s to 11.0s)
       stage('together')
-      const togetherDur = Math.max(0.8, 11.0 - getAudioTime())
-      const together = { duration: togetherDur, ease: [0.4, 0.1, 0.4, 1] }
+      const togetherDur = Math.max(1.5, 11.0 - getAudioTime())
+      const together = { duration: togetherDur, ease: [0.3, 0, 0.5, 1] }
       go(bride, { x: bx }, together)
       go(groom, { x: gx }, together)
       await waitAudio(11.0)
       if (cancelled) return
 
-      // 7. Reach for the tassel (11.0s to 11.5s)
+      // 6. Reach for the tassel (11.0s to 11.5s)
       stage('reach')
       await waitAudio(11.5)
       if (cancelled) return
 
-      // 8. Tug the rope (11.5s to 12.0s)
+      // 7. Tug the rope (11.5s to 12.0s). The song is in the short pause before its
+      //    first sung line now – back to normal speed so the vocals start with the curtain.
       stage('pull')
-      await waitAudio(12.0)
+      music.cue()
+      await waitAudio(CURTAIN_AT)
       if (cancelled) return
 
-      // 9. CURTAIN RISES AT 12.0s: Song switches to normal tempo (part after 10s kicks in!)
+      // 8. CURTAIN RISES AT 12.0s together with the song's first sung line
       const rise = { duration: 1.8, times: [0, 0.12, 1], ease: [0.55, 0, 0.25, 1] }
       go(curtLRef.current, { y: ['0%', '3%', '-104%'] }, rise)
       go(curtRRef.current, { y: ['0%', '3%', '-104%'] }, { ...rise, delay: 0.1 })
       await wait(300)
       if (cancelled) return
 
-      // 10. Reveal celebration at full normal energy (golden shower, radiant rays, glowing names)
+      // 9. Reveal celebration at full normal energy (golden shower, radiant rays, glowing names)
       stage('reveal')
       await waitAudio(16.2)
       if (cancelled) return
 
-      // 11. Fade / zoom out to the details page while music continues seamlessly
+      // 10. Fade / zoom out to the details page while music continues seamlessly
       stage('outro')
       go(stageRef.current, { scale: 1.08 }, { duration: 1.0, ease: [0.4, 0, 0.2, 1] })
       await go(rootRef.current, { opacity: 0 }, { duration: 0.9, ease: 'easeIn' })
@@ -326,21 +310,22 @@ export default function Intro({ data, onComplete }) {
 
   const idx = ORDER.indexOf(phase)
   const p = POSES[phase]
-  const showHearts = idx >= ORDER.indexOf('hug') && idx <= ORDER.indexOf('together')
+  const showHearts = idx >= ORDER.indexOf('hold') && idx <= ORDER.indexOf('together')
   const revealed = idx >= ORDER.indexOf('reveal')
 
   const charInner = (who) => {
     const isGroom = who === 'g'
     const [armL, armR] = p[who]
-    const dip = p.tug && isGroom ? 'tug' : p.hop ? 'hop' : p.sway ? 'sway' : 'none'
+    const walking = p.walk === true || p.walk === who
+    const dip = p.tug && isGroom ? 'tug' : p.hop ? 'hop' : 'none'
     const Comp = isGroom ? Groom : Bride
     return (
       <>
         <span className="intro-shadow" />
         <div className="intro-lean" data-lean={p.lean || 'none'}>
-          <div className={`intro-bob${p.walk ? ' is-walking' : ''}`}>
+          <div className={`intro-bob${walking ? ' is-walking' : ''}`}>
             <div className="intro-dip" data-dip={dip}>
-              <Comp armL={armL} armR={armR} walking={!!p.walk} blush={!!p.blush} hug={!!p.hugging} />
+              <Comp armL={armL} armR={armR} walking={walking} blush={!!p.blush} />
             </div>
           </div>
         </div>
@@ -408,14 +393,7 @@ export default function Intro({ data, onComplete }) {
           <Tassel />
         </div>
 
-        <div className={`intro-lane${phase === 'hug' ? ' is-hugging' : ''}`}>
-          <div
-            className={`intro-hug${phase === 'hug' ? ' is-on' : ''}`}
-            style={{ transform: `translateX(${center}px)` }}
-            aria-hidden="true"
-          >
-            <HugCouple />
-          </div>
+        <div className="intro-lane">
           <div className="intro-char intro-char-groom" ref={groomRef}>
             {charInner('g')}
           </div>

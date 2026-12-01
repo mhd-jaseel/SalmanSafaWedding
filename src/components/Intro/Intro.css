@@ -820,41 +820,6 @@
   transition-delay: 0s !important;
 }
 
-/* ------------------------------------------------ embrace scene (HugCouple) */
+/* ------------------------------------------------ misc */
 .intro-arm[data-a='none'] { display: none; }
 .intro-char { transition: opacity 0.22s ease; }
-.intro-lane.is-hugging .intro-char { opacity: 0; }
-.intro-hug {
-  position: absolute;
-  bottom: 0;
-  left: calc(50% - var(--cw) * 0.65); /* viewBox 156 wide vs 120 per character */
-  width: calc(var(--cw) * 1.3);
-  height: var(--ch);
-  z-index: 3;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-}
-.intro-hug.is-on { opacity: 1; }
-.intro-hug-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform-origin: 50% 100%;
-}
-.intro-hug.is-on .intro-hug-svg {
-  animation:
-    intro-hug-squeeze 0.55s cubic-bezier(0.34, 1.5, 0.5, 1),
-    intro-hug-rock 1.9s ease-in-out 0.55s infinite;
-}
-@keyframes intro-hug-squeeze {
-  0% { transform: scale(0.93, 1.05); }
-  100% { transform: scale(1, 1); }
-}
-@keyframes intro-hug-rock {
-  0%, 100% { transform: rotate(0deg); }
-  30% { transform: rotate(-2deg); }
-  70% { transform: rotate(2deg); }
-}
-.intro-root.is-reduced .intro-hug-svg { animation: none; }

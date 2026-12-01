@@ -2,7 +2,7 @@
 // Kerala-style maroon net dupatta (loose over the head and both shoulders, gold zari border), maroon-red
 // bridal lehenga with gold butas and a heavy scalloped gold hem, Kerala gold
 // oddiyanam (waist belt) + layered gold necklaces, hennaed hands with bangles.
-// Matches the back view in HugCouple.jsx.  Inline SVG, viewBox 0 0 120 200
+// Inline SVG, viewBox 0 0 120 200
 // (feet at y≈196).
 // Rig (unchanged, used by Intro.css): .intro-arm-l / .intro-arm-r posed via
 // `data-a` (pivot at the shoulder), .intro-foot-*, .intro-head (tilt), and
@@ -209,7 +209,7 @@ export default function Bride({ armL = 'rest', armR = 'rest', walking = false, b
         <Hand cx={82} cy={151.6} />
       </g>
 
-      {/* legacy embrace arms (only with `hug`; the hug scene itself is HugCouple.jsx) */}
+      {/* legacy embrace arms (only with `hug`) */}
       <g className="intro-hug-arms">
         <path d="M111 119 Q104 146 74 140" fill="none" stroke="#efdcb4" strokeWidth="11" strokeLinecap="round" />
         <ellipse cx="70" cy="139.5" rx="5.6" ry="5" fill="#d08660" />
