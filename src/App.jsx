@@ -59,7 +59,7 @@ const SKIP =
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('skip')
 
 const INTRO_SAFETY_MS = 25000 // never get stuck if the intro forgets to finish
-const GATE_FADE_MS = 550
+const GATE_FADE_MS = 450
 
 export default function App() {
   const Intro = ready.intro || LazyIntro
@@ -72,11 +72,12 @@ export default function App() {
   useEffect(startPreload, [])
 
   // Called synchronously inside the tap on the gate -> audio is unlocked.
-  // The song starts once the gate's light has faded away: its instrumental opening,
-  // slowed so its vocals begin exactly as the intro's curtain rises (music.cue()).
+  // The song starts the moment the doors have opened (with the intro, no pause): its
+  // instrumental opening plays from the top, speed-adjusted so the vocals start
+  // exactly as the intro's curtain is fully open (music.alignIntro()).
   const startMusic = useCallback(() => {
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const delay = (reduce ? GATE_OPEN_REDUCED_MS : GATE_OPEN_MS) + GATE_FADE_MS + 100
+    const delay = (reduce ? GATE_OPEN_REDUCED_MS : GATE_OPEN_MS) + 50
     music.start(musicSrc(wedding.music), { delay, intro: true })
     // door-opening sound, on the audio context the tap just unlocked
     playDoorOpen(music.ctx)

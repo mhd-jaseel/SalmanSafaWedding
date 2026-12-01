@@ -4,20 +4,23 @@ import defaultWedding from '../../data/wedding.js'
 import Bride from './Bride.jsx'
 import Groom from './Groom.jsx'
 import { ArchFrame, HeartIcon, InnerArch, Lantern, SharedDefs, Tassel } from './StageArt.jsx'
-import { CURTAIN_AT, music } from '../Music/useMusic.js'
+import { music } from '../Music/useMusic.js'
 import './Intro.css'
 
 /*
-  Cinematic intro (audio-synced, curtain rises at 12 s):
-    0.0  stage fades in, Bismillah glows
-    0.8  bride walks in from the left and groom from the right, together
-    5.2  they meet at centre – shy blush + heart pop
-    6.2  he offers his hand
-    6.8  she takes it – hearts float up
-    7.8  hand in hand they walk slowly to the rope on the right
-   11.0  groom reaches up and tugs the rope
-   12.0  curtain rises → names + golden shower
-   16.2  overlay fades / zooms out → onComplete()
+  Cinematic intro (follows the song's clock):
+    0.0   stage fades in, Bismillah glows
+    0.15  bride walks in from the left and groom from the right, together (1.4× pace)
+    +3.1  they meet at centre – shy blush + heart pop
+    +0.8  he offers his hand
+    +0.4  she takes it – hearts float up
+    +0.6  hand in hand they walk to the rope, same pace as the entry
+    +1.0  groom reaches up and tugs the rope
+          curtain rises (curtainAt) → names + golden shower
+    +1.9  curtain fully open – the song's first sung line starts right then (vocalAt)
+          → overlay fades out → onComplete()
+  The song's instrumental opening plays from the top, its speed adjusted so the
+  first sung line lands on vocalAt; it returns to normal speed just before.
 */
 
 // Pose of every character for each phase. Arm values map to CSS rules on
@@ -160,16 +163,26 @@ export default function Intro({ data, onComplete }) {
         return
       }
 
-      // The timeline follows the song (slowed during the intro, see useMusic.js) so
-      // its first sung line lands exactly on the curtain rise. Until the song is
+      // The timeline follows the song (see useMusic.js) so its first sung line
+      // lands exactly on the curtain rise. Until the song is
       // audible (it starts a moment after the gate fades) the intro holds at 0;
       // if it never starts (no file / synth fallback) a wall clock takes over.
+      // If the song pauses or stalls midway, the timeline carries on smoothly from
+      // its last position on the wall clock instead of jumping.
       const startWall = performance.now()
-      const HOLD = 1.5
+      const HOLD = 0.4
+      let lastT = null
+      let lastWall = 0
       const getAudioTime = () => {
+        const now = performance.now()
         const t = music.introClock()
-        if (t != null) return t
-        return Math.max(0, (performance.now() - startWall) / 1000 - HOLD)
+        if (t != null && (lastT == null || t >= lastT - 0.25)) {
+          lastT = t
+          lastWall = now
+          return t
+        }
+        if (lastT != null) return lastT + (now - lastWall) / 1000
+        return Math.max(0, (now - startWall) / 1000 - HOLD)
       }
 
       const waitAudio = (targetSec) =>
@@ -188,56 +201,77 @@ export default function Intro({ data, onComplete }) {
       setX(bride, -off)
       setX(groom, off)
 
-      // 0.0 - 0.8s: stage fades in, Bismillah appears
-      await waitAudio(0.8)
+      // Timeline (s). Entry walk: 1.4× quicker than the original 4.4 s. The hand-in-hand
+      // walk to the rope keeps the same pace (same px/s and step cycle, see Intro.css),
+      // so its length depends on the distance. The song's opening plays from the top,
+      // its speed adjusted so its first sung line starts exactly as the curtain is
+      // fully open (music.alignIntro).
+      const walkStart = 0.15 // they step in straight after the doors open
+      const ENTRY = 4.4 / 1.4
+      const pace = (off - hold) / ENTRY // average entry distance of bride & groom per second
+      const MOMENT = 0.8 + 0.4 + 0.6 // meet + offer + take hand
+      const ROPE = 1.0 // reach + pull
+      const togetherLen = Math.max(1.2, Math.min(Math.abs(bx - (mc - hold)) / pace, 3.5))
+      const curtainAt = walkStart + ENTRY + MOMENT + togetherLen + ROPE
+      const CURTAIN_RISE = 1.9 // both halves fully up (1.8 s + 0.1 s stagger)
+      const vocalAt = curtainAt + CURTAIN_RISE // first sung line exactly as the curtain is fully open
+      music.alignIntro(vocalAt)
+
+      // stage fades in, Bismillah appears
+      await waitAudio(walkStart)
       if (cancelled) return
 
-      // 1. Both walk in slowly at the same time – bride from the left, groom from the right (0.8s to 5.2s)
+      const T_WALK_END = walkStart + ENTRY
+      const T_OFFER = T_WALK_END + 0.8
+      const T_HOLD = T_OFFER + 0.4
+      const T_TOGETHER = T_HOLD + 0.6
+      const T_REACH = curtainAt - 1.0
+      const T_PULL = curtainAt - 0.5
+
+      // 1. Both walk in at the same time – bride from the left, groom from the right
       stage('walk')
-      const walkDur = Math.max(1.5, 5.2 - getAudioTime())
+      const walkDur = Math.max(1.2, T_WALK_END - getAudioTime())
       const walkIn = { duration: walkDur, ease: [0.35, 0.15, 0.45, 1] }
       go(bride, { x: [-off, mc - hold] }, walkIn)
       go(groom, { x: [off, mc + hold] }, walkIn)
-      await waitAudio(5.2)
+      await waitAudio(T_WALK_END)
       if (cancelled) return
 
-      // 2. They look at each other – shy blush + heart pop (5.2s to 6.2s)
+      // 2. They look at each other – shy blush + heart pop
       stage('meet')
-      await waitAudio(6.2)
+      await waitAudio(T_OFFER)
       if (cancelled) return
 
-      // 3. He offers his hand (6.2s to 6.8s)
+      // 3. He offers his hand
       stage('offer')
-      await waitAudio(6.8)
+      await waitAudio(T_HOLD)
       if (cancelled) return
 
-      // 4. She takes it – hand in hand, hearts float up (6.8s to 7.8s)
+      // 4. She takes it – hand in hand, hearts float up
       stage('hold')
-      await waitAudio(7.8)
+      await waitAudio(T_TOGETHER)
       if (cancelled) return
 
-      // 5. Walk together to the rope, slowly hand in hand (7.8s to 11.0s)
+      // 5. Walk together to the rope, hand in hand, at the same pace as the entry walk
       stage('together')
-      const togetherDur = Math.max(1.5, 11.0 - getAudioTime())
-      const together = { duration: togetherDur, ease: [0.3, 0, 0.5, 1] }
+      const togetherDur = Math.max(1.2, T_REACH - getAudioTime())
+      const together = { duration: togetherDur, ease: [0.35, 0.15, 0.45, 1] }
       go(bride, { x: bx }, together)
       go(groom, { x: gx }, together)
-      await waitAudio(11.0)
+      await waitAudio(T_REACH)
       if (cancelled) return
 
-      // 6. Reach for the tassel (11.0s to 11.5s)
+      // 6. Reach for the tassel
       stage('reach')
-      await waitAudio(11.5)
+      await waitAudio(T_PULL)
       if (cancelled) return
 
-      // 7. Tug the rope (11.5s to 12.0s). The song is in the short pause before its
-      //    first sung line now – back to normal speed so the vocals start with the curtain.
+      // 7. Tug the rope
       stage('pull')
-      music.cue()
-      await waitAudio(CURTAIN_AT)
+      await waitAudio(curtainAt)
       if (cancelled) return
 
-      // 8. CURTAIN RISES AT 12.0s together with the song's first sung line
+      // 8. CURTAIN RISES (the song's opening is still playing, speed-adjusted)
       const rise = { duration: 1.8, times: [0, 0.12, 1], ease: [0.55, 0, 0.25, 1] }
       go(curtLRef.current, { y: ['0%', '3%', '-104%'] }, rise)
       go(curtRRef.current, { y: ['0%', '3%', '-104%'] }, { ...rise, delay: 0.1 })
@@ -246,13 +280,18 @@ export default function Intro({ data, onComplete }) {
 
       // 9. Reveal celebration at full normal energy (golden shower, radiant rays, glowing names)
       stage('reveal')
-      await waitAudio(16.2)
+      // The song is in its short silent gap now – back to normal speed so the first
+      // sung line starts exactly as the curtain is fully open.
+      await waitAudio(vocalAt - 0.45)
+      if (cancelled) return
+      music.cue()
+      await waitAudio(vocalAt) // vocals begin → straight on to the invitation
       if (cancelled) return
 
       // 10. Fade / zoom out to the details page while music continues seamlessly
       stage('outro')
-      go(stageRef.current, { scale: 1.08 }, { duration: 1.0, ease: [0.4, 0, 0.2, 1] })
-      await go(rootRef.current, { opacity: 0 }, { duration: 0.9, ease: 'easeIn' })
+      go(stageRef.current, { scale: 1.08 }, { duration: 0.55, ease: [0.4, 0, 0.2, 1] })
+      await go(rootRef.current, { opacity: 0 }, { duration: 0.45, ease: 'easeIn' })
       if (!cancelled) finish()
     }
 

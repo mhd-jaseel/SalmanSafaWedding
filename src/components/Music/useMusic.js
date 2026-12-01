@@ -9,24 +9,25 @@
 //  2. If the file is missing / fails / stalls, falls back to a soft
 //     synthesized Hijaz melody (see synth.js) on the Web Audio API.
 //  3. Intro mode (`start(src, { intro: true })`): the song's own instrumental
-//     opening plays during the intro animation, gently slowed (pitch kept) so
-//     that its first sung line lands exactly when the curtain rises. At
-//     `music.cue()` it returns to normal speed and simply carries on – the
-//     vocals start right as the curtain opens.
+//     opening plays from the top during the intro animation, its speed adjusted
+//     (pitch kept) so that its first sung line (VOCAL_AT) lands exactly when the
+//     intro asks for it (`music.alignIntro(t)` – the curtain fully open). At
+//     `music.cue()` it returns to normal speed. The intro's timeline follows
+//     `music.introClock()`.
 // ------------------------------------------------------------------
 import { useSyncExternalStore } from 'react'
 import { createNikkahSynth } from './synth.js'
 
 // Song time (s) where the vocals begin in /music/nikkah.mp3 (instrumental before it).
 export const VOCAL_AT = 9.75
-// Intro time (s) at which the curtain rises (see Intro.jsx).
-export const CURTAIN_AT = 12
-// Playback rate during the intro so VOCAL_AT of song time == CURTAIN_AT of intro time.
-const INTRO_RATE = VOCAL_AT / CURTAIN_AT
+// Limits for the intro speed adjustment; beyond them the song starts partway in instead.
+const MIN_RATE = 0.6
+const MAX_RATE = 1.25
 
 const FILE_VOLUME = 0.7
 const SYNTH_VOLUME = 0.55
 const FADE_IN = 0.5 // s
+const SONG_FADE_IN = 1.5 // s – the song swells from soft to full when it starts
 const FADE_OUT = 0.4 // s
 const FILE_TIMEOUT_MS = 9000 // give up on the mp3 if it hasn't started by then
 
@@ -40,9 +41,11 @@ class MusicEngine {
   pauseTimer = 0
   pausedByVisibility = false
   userPaused = false
-  introMode = false // song plays slowed until cue()
+  introMode = false
   cued = false
   fileReady = false
+  introOffset = 0 // song time at intro time 0 (see alignIntro)
+  introRate = 1
   cueShift = 0 // keeps introClock() continuous across the speed change at cue()
 
   constructor() {
@@ -74,7 +77,28 @@ class MusicEngine {
   introClock = () => {
     const a = this.audio
     if (!a || a.paused || a.muted || !(a.currentTime > 0) || this.state.source !== 'file') return null
-    return this.cued ? a.currentTime + this.cueShift : a.currentTime / (a.playbackRate || 1)
+    if (this.cued) return a.currentTime + this.cueShift
+    return (a.currentTime - this.introOffset) / this.introRate
+  }
+
+  /**
+   * The intro wants the first sung line at intro time `vocalAt` (s): play the
+   * opening from the top at the speed that gets there exactly then.
+   */
+  alignIntro = (vocalAt) => {
+    if (!this.introMode || this.cued) return
+    this.introRate = Math.min(MAX_RATE, Math.max(MIN_RATE, VOCAL_AT / vocalAt))
+    this.introOffset = Math.max(0, VOCAL_AT - this.introRate * vocalAt)
+    const a = this.audio
+    // already audible (intro has only just started)? re-sync it
+    if (a && !a.paused && !a.muted && this.state.source === 'file') {
+      try {
+        a.currentTime = this.introOffset
+      } catch {
+        /* ignore */
+      }
+      this.setRate(a, this.introRate)
+    }
   }
 
   setRate(audio, rate) {
@@ -155,14 +179,15 @@ class MusicEngine {
       this.fileReady = true
       this.set({ source: 'file' })
       later(() => {
-        // begin from the top, now audible
+        // begin from the top (intro: at the adjusted speed), now audible
+        const intro = this.introMode && !this.cued
+        const from = intro ? this.introOffset : 0
         try {
-          if (audio.currentTime > 0) audio.currentTime = 0
+          if (Math.abs(audio.currentTime - from) > 0.05) audio.currentTime = from
         } catch {
           /* ignore */
         }
-        // intro: the instrumental opening, slowed so the vocals meet the curtain
-        this.setRate(audio, this.introMode && !this.cued ? INTRO_RATE : 1)
+        this.setRate(audio, intro ? this.introRate : 1)
         audio.muted = false
         if (this.userPaused || document.hidden) {
           audio.pause()
@@ -172,7 +197,7 @@ class MusicEngine {
         }
         if (audio.paused) audio.play().catch(() => {})
         this.set({ playing: true })
-        this.fadeAudio(FILE_VOLUME, FADE_IN)
+        this.fadeAudio(FILE_VOLUME, SONG_FADE_IN, null, true)
         // File works: the Web Audio context is not needed, let it sleep.
         this.ctx?.suspend().catch(() => {})
       })
@@ -188,18 +213,18 @@ class MusicEngine {
   }
 
   /**
-   * Curtain rises: the song returns to normal speed and carries on into its
-   * vocals. Safe to call more than once and when not in intro mode.
+   * Curtain is about to rise (or the intro is skipped): back to normal speed so
+   * the song carries on into its vocals; if it isn't audible yet, start it now.
+   * Safe to call more than once.
    */
   cue = () => {
     if (!this.introMode || this.cued) return
     const audio = this.audio
     if (audio) {
       const t = audio.currentTime || 0
-      this.cueShift = t / (audio.playbackRate || 1) - t
+      this.cueShift = (t - this.introOffset) / this.introRate - t
     }
     this.cued = true
-    // song not audible yet (intro skipped very early)? start it now, at normal speed
     if (this.pendingStart) {
       const fn = this.pendingStart
       this.pendingStart = null
@@ -291,7 +316,8 @@ class MusicEngine {
     g.linearRampToValueAtTime(target, now + seconds)
   }
 
-  fadeAudio(target, seconds, done) {
+  // `swell`: ease-in curve (k²) so a fade-in starts soft and grows naturally
+  fadeAudio(target, seconds, done, swell = false) {
     const audio = this.audio
     cancelAnimationFrame(this.fadeRaf)
     if (!audio) return done?.()
@@ -300,7 +326,7 @@ class MusicEngine {
     const step = (t) => {
       const k = Math.min(1, (t - t0) / (seconds * 1000))
       try {
-        audio.volume = from + (target - from) * k
+        audio.volume = from + (target - from) * (swell ? k * k : k)
       } catch {
         /* iOS: volume is read-only, ignore */
       }

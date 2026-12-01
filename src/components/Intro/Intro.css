@@ -35,7 +35,8 @@
   overflow: hidden;
   background: var(--emerald-deep, #0a2a2b);
   box-shadow: 0 0 80px rgba(0, 0, 0, 0.55);
-  animation: intro-fadein 0.7s ease both;
+  /* settles in as the golden veil dissolves ("backwards" so the outro zoom still works) */
+  animation: intro-settle 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) backwards;
   transform-origin: 50% 55%;
 }
 
@@ -690,6 +691,27 @@
 }
 
 /* ------------------------------------------------------- keyframes */
+/* golden light from the opened doors, dissolving smoothly into the stage */
+.intro-root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 52%, #fffaf0 0%, #f6e3b0 40%, rgba(212, 175, 106, 0.95) 75%, #c9a45e 100%);
+  animation: intro-veil 0.6s cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+.intro-root.is-reduced::after {
+  animation-duration: 0.4s;
+}
+@keyframes intro-veil {
+  from { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes intro-settle {
+  from { transform: scale(1.06); filter: brightness(1.35); }
+  to { transform: scale(1); filter: brightness(1); }
+}
 @keyframes intro-fadein {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -823,3 +845,27 @@
 /* ------------------------------------------------ misc */
 .intro-arm[data-a='none'] { display: none; }
 .intro-char { transition: opacity 0.22s ease; }
+
+/* entry walk and hand-in-hand walk: steps 1.4× quicker than the 1.44s cycle */
+.intro-phase-walk .intro-bob.is-walking,
+.intro-phase-together .intro-bob.is-walking,
+.intro-phase-walk .intro-svg.is-walking .intro-arm-l[data-a='swing'],
+.intro-phase-walk .intro-svg.is-walking .intro-arm-r[data-a='swing'],
+.intro-phase-together .intro-svg.is-walking .intro-arm-l[data-a='swing'],
+.intro-phase-together .intro-svg.is-walking .intro-arm-r[data-a='swing'],
+.intro-phase-walk .intro-svg.is-walking .intro-leg-l,
+.intro-phase-walk .intro-svg.is-walking .intro-leg-r,
+.intro-phase-walk .intro-svg.is-walking .intro-foot-l,
+.intro-phase-walk .intro-svg.is-walking .intro-foot-r,
+.intro-phase-together .intro-svg.is-walking .intro-leg-l,
+.intro-phase-together .intro-svg.is-walking .intro-leg-r,
+.intro-phase-together .intro-svg.is-walking .intro-foot-l,
+.intro-phase-together .intro-svg.is-walking .intro-foot-r {
+  animation-duration: 1.03s;
+}
+.intro-phase-walk .intro-svg.is-walking .intro-leg-r,
+.intro-phase-walk .intro-svg.is-walking .intro-foot-r,
+.intro-phase-together .intro-svg.is-walking .intro-leg-r,
+.intro-phase-together .intro-svg.is-walking .intro-foot-r {
+  animation-delay: -0.515s;
+}
