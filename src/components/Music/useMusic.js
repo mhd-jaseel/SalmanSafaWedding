@@ -89,14 +89,15 @@ class MusicEngine {
     this.introRate = 1 // normal speed – no slow motion
     this.introOffset = Math.max(0, VOCAL_AT - vocalAt)
     const a = this.audio
-    // already audible (intro has only just started)? re-sync it
-    if (a && !a.paused && !a.muted && this.state.source === 'file') {
+    // Already audible and it should have started partway in? Jump there – but
+    // never re-seek a song that is already playing from the top (an audible
+    // restart sounds like an echo on phones).
+    if (this.introOffset > 0.25 && a && !a.paused && !a.muted && this.state.source === 'file') {
       try {
-        a.currentTime = this.introOffset
+        a.currentTime = this.introOffset + a.currentTime
       } catch {
         /* ignore */
       }
-      this.setRate(a, this.introRate)
     }
   }
 
@@ -177,8 +178,20 @@ class MusicEngine {
       clearTimeout(timeout)
       this.fileReady = true
       this.set({ source: 'file' })
+      // The muted play() inside the tap has unlocked the song. If it has to wait,
+      // stop and rewind it now, so it later starts cleanly from a standstill –
+      // seeking a playing song back to 0 just as it is unmuted lets phones play a
+      // sliver of the old position first, which sounds like an echo.
+      if (startAt - performance.now() > 0) {
+        try {
+          audio.pause()
+          audio.currentTime = 0
+        } catch {
+          /* ignore */
+        }
+      }
       later(() => {
-        // begin from the top (intro: at the adjusted speed), now audible
+        // begin from the top (intro: from introOffset), now audible
         const intro = this.introMode && !this.cued
         const from = intro ? this.introOffset : 0
         try {
@@ -197,8 +210,12 @@ class MusicEngine {
         if (audio.paused) audio.play().catch(() => {})
         this.set({ playing: true })
         this.fadeAudio(FILE_VOLUME, SONG_FADE_IN, null, true)
-        // File works: the Web Audio context is not needed, let it sleep.
-        this.ctx?.suspend().catch(() => {})
+        // File works: the Web Audio context is not needed – let it sleep once the
+        // door sound (played on it) has faded out, not in the middle of it.
+        clearTimeout(this.ctxSleepTimer)
+        this.ctxSleepTimer = setTimeout(() => {
+          if (this.state.source === 'file') this.ctx?.suspend().catch(() => {})
+        }, 2500)
       })
     }
 

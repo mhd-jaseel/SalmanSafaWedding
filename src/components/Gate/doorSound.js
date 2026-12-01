@@ -235,8 +235,8 @@ function synthesize(ctx, out) {
 }
 
 const OUT_LEVEL = 3.2 // synthesized sound's master level
-const FADE_START = 1.0 // s after the tap: doors are almost fully open
-const FADE_LEN = 1.1 // s to fade to silence
+const FADE_START = 0.75 // s after the tap: doors swinging open
+const FADE_LEN = 0.55 // s to fade to silence – done (~1.4 s) as the song starts, so its echo never overlaps the song
 
 export function playDoorOpen(ctx) {
   if (!ctx) return
