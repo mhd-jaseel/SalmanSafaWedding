@@ -18,7 +18,8 @@
 import { useSyncExternalStore } from 'react'
 import { createNikkahSynth } from './synth.js'
 
-// Song time (s) where the vocals begin in /music/nikkah.mp3 (instrumental before it).
+// Song time (s) where the vocals begin in /music/nikkah.mp3 (instrumental before
+// it, a short near-silent gap at ~9.3–9.7 s). The intro's curtain is fully open here.
 export const VOCAL_AT = 9.75
 
 const FILE_VOLUME = 0.7

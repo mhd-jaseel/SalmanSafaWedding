@@ -453,9 +453,6 @@
 .intro-dip[data-dip='hop'] {
   animation: intro-hop 0.75s ease-out 2;
 }
-.intro-char-bride .intro-dip[data-dip='hop'] {
-  animation-delay: 0.14s;
-}
 
 .intro-svg {
   display: block;

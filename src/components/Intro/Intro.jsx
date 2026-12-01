@@ -33,9 +33,9 @@ const POSES = {
   hold: { b: ['rest', 'hold'], g: ['hold', 'rest'], blush: true },
   together: { b: ['swing', 'hold'], g: ['hold', 'swing'], walk: true, blush: true },
   reach: { b: ['shy', 'shy'], g: ['rest', 'reach'], blush: true },
-  pull: { b: ['shy', 'shy'], g: ['rest', 'reach'], tug: true, blush: true },
-  reveal: { b: ['cheer', 'cheer'], g: ['cheer', 'cheer'], hop: true, blush: true },
-  outro: { b: ['cheer', 'cheer'], g: ['cheer', 'cheer'], blush: true },
+  pull: { b: ['rest', 'rest'], g: ['rest', 'reach'], tug: true, blush: true },
+  reveal: { b: ['rest', 'rest'], g: ['cheer', 'cheer'], hop: true, blush: true },
+  outro: { b: ['rest', 'rest'], g: ['cheer', 'cheer'], blush: true },
 }
 const ORDER = Object.keys(POSES)
 
@@ -214,9 +214,11 @@ export default function Intro({ data, onComplete }) {
       const BASE_MOMENT = 0.8 + 0.4 + 0.6 // meet + offer + take hand
       const pace = (off - hold) / ENTRY // average entry distance of bride & groom per second
       const room = VOCAL_AT - CURTAIN_RISE - ROPE - ENTRY - walkStart // for moment + walk to rope
-      let togetherLen = Math.max(1.2, Math.abs(bx - (mc - hold)) / pace)
-      togetherLen = Math.max(1.2, Math.min(togetherLen, room - BASE_MOMENT))
-      const stretch = Math.max(1, (room - togetherLen) / BASE_MOMENT)
+      // walk to the rope: entry pace if it fits (min 1 s); the hand-holding moment
+      // takes the rest (never shorter than 80% of its usual length)
+      let togetherLen = Math.max(1.0, Math.abs(bx - (mc - hold)) / pace)
+      togetherLen = Math.max(1.0, Math.min(togetherLen, room - BASE_MOMENT * 0.8))
+      const stretch = Math.max(0.8, (room - togetherLen) / BASE_MOMENT)
       const MEET = 0.8 * stretch
       const OFFER = 0.4 * stretch
       const TAKE = 0.6 * stretch
@@ -278,10 +280,18 @@ export default function Intro({ data, onComplete }) {
       await waitAudio(curtainAt)
       if (cancelled) return
 
-      // 8. CURTAIN RISES (the song's instrumental opening is finishing)
-      const rise = { duration: 1.8, times: [0, 0.12, 1], ease: [0.55, 0, 0.25, 1] }
-      go(curtLRef.current, { y: ['0%', '3%', '-104%'] }, rise)
-      go(curtRRef.current, { y: ['0%', '3%', '-104%'] }, { ...rise, delay: 0.1 })
+      // 8. CURTAIN RISES. Its speed is set from the song's actual position right now,
+      //    so it is fully open exactly when the vocals start – even if the animation
+      //    ran a little ahead of or behind the music. It leaves the top of the screen
+      //    with some speed (no slow creep at the end), so "fully open" is a clear moment.
+      const riseLen = Math.min(2.6, Math.max(0.9, vocalAt - getAudioTime()))
+      const riseEase = ['easeOut', [0.4, 0, 0.85, 0.9]]
+      go(curtLRef.current, { y: ['0%', '3%', '-104%'] }, { duration: riseLen, times: [0, 0.12, 1], ease: riseEase })
+      go(
+        curtRRef.current,
+        { y: ['0%', '3%', '-104%'] },
+        { duration: riseLen - 0.1, delay: 0.1, times: [0, 0.12, 1], ease: riseEase },
+      )
       await wait(300)
       if (cancelled) return
 
@@ -362,7 +372,7 @@ export default function Intro({ data, onComplete }) {
     const isGroom = who === 'g'
     const [armL, armR] = p[who]
     const walking = p.walk === true || p.walk === who
-    const dip = p.tug && isGroom ? 'tug' : p.hop ? 'hop' : 'none'
+    const dip = p.tug && isGroom ? 'tug' : p.hop && isGroom ? 'hop' : 'none' // bride stays still at the reveal
     const Comp = isGroom ? Groom : Bride
     return (
       <>
