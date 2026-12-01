@@ -18,7 +18,7 @@ import './Intro.css'
     +1.0  groom reaches up and tugs the rope
           curtain rises (curtainAt) → names + golden shower
     +1.9  curtain fully open – the song's first sung line starts right then (vocalAt)
-    +1.0  pause on the open stage → overlay fades out → onComplete()
+    +0.8  pause on the open stage → overlay fades out → onComplete()
   The song plays from the top at normal speed; the timeline is fitted so the
   curtain is fully open at VOCAL_AT, as its instrumental opening ends.
 */
@@ -301,7 +301,7 @@ export default function Intro({ data, onComplete }) {
       await waitAudio(vocalAt - 0.45)
       if (cancelled) return
       music.cue()
-      await waitAudio(vocalAt + 1.0) // vocals begin with the open curtain; stay on it 1 s
+      await waitAudio(vocalAt + 0.8) // vocals begin with the open curtain; stay on it 0.8 s
       if (cancelled) return
 
       // 10. Fade / zoom out to the details page while music continues seamlessly
