@@ -7,7 +7,7 @@
 //      • two old wooden doors creaking on their hinges (stick-slip friction
 //        pulses through wood-body resonances), one per side, panned L / R
 //      • low rumble of heavy doors moving air
-//      • a soft bump as they swing fully open
+//      (no bump at the end – the sound just fades away)
 //    all sent through a generated hall reverb.
 // Timed to the gate animation (doors open over ~1.3 s) and finished before
 // the music starts.  Must be called inside the tap (unlocked AudioContext).
@@ -158,7 +158,6 @@ export function prepareDoorSound(sampleRate = 48000) {
     cached(`hall@${sampleRate}`, () => hall(null, sampleRate))
     cached('click', () => noise(null, 0.08))
     cached('air', () => noise(null, 1.4, true))
-    cached('bump', () => noise(null, 0.25))
     ;[CREAK_L, CREAK_R].forEach((c) => cached(c.key, () => creakBuffer(null, c.seconds, c.rate, c.env)))
   } catch {
     /* built on demand at tap time instead */
@@ -233,22 +232,11 @@ function synthesize(ctx, out) {
   air.connect(lp).connect(ag).connect(bus)
   air.start(t + 0.1)
   air.stop(t + 1.45)
-
-  // 4. soft wooden bump as the doors reach the wall
-  const bump = ctx.createBufferSource()
-  bump.buffer = cached('bump', () => noise(ctx, 0.25))
-  const blp = ctx.createBiquadFilter()
-  blp.type = 'lowpass'
-  blp.frequency.value = 320
-  const bg = ctx.createGain()
-  const tb = t + 1.18
-  bg.gain.setValueAtTime(0.0001, tb)
-  bg.gain.exponentialRampToValueAtTime(0.9, tb + 0.008)
-  bg.gain.exponentialRampToValueAtTime(0.001, tb + 0.22)
-  bump.connect(blp).connect(bg).connect(bus)
-  bump.start(tb)
-  bump.stop(tb + 0.25)
 }
+
+const OUT_LEVEL = 3.2 // synthesized sound's master level
+const FADE_START = 1.0 // s after the tap: doors are almost fully open
+const FADE_LEN = 1.1 // s to fade to silence
 
 export function playDoorOpen(ctx) {
   if (!ctx) return
@@ -256,7 +244,7 @@ export function playDoorOpen(ctx) {
     ctx.resume?.()
     // loud and clear, but a compressor keeps the peaks from clipping
     const out = ctx.createGain()
-    out.gain.value = 3.2
+    out.gain.value = OUT_LEVEL
     const comp = ctx.createDynamicsCompressor()
     comp.threshold.value = -14
     comp.knee.value = 8
@@ -264,6 +252,18 @@ export function playDoorOpen(ctx) {
     comp.attack.value = 0.003
     comp.release.value = 0.2
     out.connect(comp).connect(ctx.destination)
+    // Fade the whole door sound out smoothly once the doors are open, so it dies
+    // away gently (creak tail + hall echo) instead of stopping abruptly.
+    const fadeOut = (level) => {
+      const t0 = ctx.currentTime
+      const g = out.gain
+      g.cancelScheduledValues(t0)
+      g.setValueAtTime(level, t0)
+      g.setValueAtTime(level, t0 + FADE_START)
+      // gentle curve: -40 dB over the fade, then the last bit to silence
+      g.exponentialRampToValueAtTime(level * 0.01, t0 + FADE_START + FADE_LEN)
+      g.linearRampToValueAtTime(0, t0 + FADE_START + FADE_LEN + 0.12)
+    }
     const cleanup = () =>
       setTimeout(() => {
         out.disconnect()
@@ -272,7 +272,7 @@ export function playDoorOpen(ctx) {
 
     if (recorded || decoded) {
       const play = (buf) => {
-        out.gain.value = 1 // a real recording plays at its own level
+        fadeOut(1) // a real recording plays at its own level
         const s = ctx.createBufferSource()
         s.buffer = buf
         s.connect(out)
@@ -288,11 +288,13 @@ export function playDoorOpen(ctx) {
           play(buf)
         })
         .catch(() => {
+          fadeOut(OUT_LEVEL)
           synthesize(ctx, out)
           cleanup()
         })
       return
     }
+    fadeOut(OUT_LEVEL)
     synthesize(ctx, out)
     cleanup()
   } catch {
